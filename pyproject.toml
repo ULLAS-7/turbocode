@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "turbocode"
+version = "1.0.0"
+description = "Chunked parallel transcoder: split at keyframes, encode on CPU/NVENC/AMF/QSV in parallel, stitch, verify"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = []   # standard library only; needs ffmpeg/ffprobe on PATH
+
+[project.optional-dependencies]
+test = ["pytest>=7"]
+
+[project.scripts]
+turbocode = "turbocode.cli:main"
+
+[tool.setuptools]
+packages = ["turbocode"]
+
+[tool.setuptools.package-data]
+turbocode = ["dashboard.html"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

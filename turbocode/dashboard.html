@@ -1,0 +1,338 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>turbocode · live</title>
+<style>
+  :root{
+    --bg:#0a0d13; --panel:#11161f; --panel2:#0e131b; --line:#1d2531; --text:#e7eaf0; --muted:#8a93a6; --dim:#5b6475;
+    --ok:#3ddc97; --bad:#ff5d6c; --warn:#ffb547; --accent:#7aa2ff;
+    --nvenc:#76b900; --amf:#ff4b4b; --cpu:#5b8cff; --qsv:#16b4e6; --vaapi:#c084fc; --videotoolbox:#b8b8b8;
+    --mono: ui-monospace, "JetBrains Mono", "Cascadia Mono", Consolas, monospace;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+  .wrap{max-width:1320px;margin:0 auto;padding:20px 22px 40px}
+  header{display:flex;align-items:center;gap:18px;flex-wrap:wrap;margin-bottom:18px}
+  .logo{font-weight:800;letter-spacing:-.02em;font-size:22px}
+  .logo b{color:var(--accent)}
+  .file{font-family:var(--mono);color:var(--muted);font-size:13px}
+  .file span{color:var(--text)}
+  .badge{font-family:var(--mono);font-size:12px;padding:3px 9px;border-radius:999px;border:1px solid var(--line);background:var(--panel)}
+  .phases{display:flex;gap:6px;margin-left:auto}
+  .ph{font-size:12px;padding:4px 10px;border-radius:999px;border:1px solid var(--line);color:var(--dim);background:var(--panel2);transition:all .3s}
+  .ph.run{color:var(--text);border-color:var(--accent);box-shadow:0 0 0 3px rgba(122,162,255,.12)}
+  .ph.done{color:var(--ok);border-color:rgba(61,220,151,.4)}
+  .kpis{display:grid;grid-template-columns:repeat(6,1fr);gap:12px;margin-bottom:14px}
+  .kpi{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px;min-height:96px;position:relative;overflow:hidden}
+  .kpi .k{font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted)}
+  .kpi .v{font-family:var(--mono);font-size:28px;font-weight:700;letter-spacing:-.02em;margin-top:4px;font-variant-numeric:tabular-nums}
+  .kpi .s{font-size:12px;color:var(--muted);font-family:var(--mono)}
+  .kpi canvas{position:absolute;left:0;right:0;bottom:0;width:100%;height:34px;opacity:.9}
+  .bar{height:6px;border-radius:3px;background:#1a212c;margin-top:8px;overflow:hidden}
+  .bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--accent),#a78bfa);transition:width .25s}
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin-bottom:14px}
+  .ptitle{display:flex;align-items:baseline;gap:10px;margin-bottom:10px}
+  .ptitle h2{font-size:13px;margin:0;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);font-weight:600}
+  .ptitle .note{font-size:12px;color:var(--dim)}
+  .legend{margin-left:auto;display:flex;gap:12px;font-size:12px;color:var(--muted)}
+  .legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+  canvas.full{width:100%;display:block}
+  .cols{display:grid;grid-template-columns:1fr 1.6fr;gap:14px}
+  .checks{display:grid;gap:8px}
+  .chk{display:flex;align-items:center;gap:10px;padding:9px 11px;border-radius:9px;background:var(--panel2);border:1px solid var(--line)}
+  .chk .ic{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font-weight:800;font-size:13px;background:#1a212c;color:var(--dim)}
+  .chk.ok .ic{background:rgba(61,220,151,.15);color:var(--ok)}
+  .chk.bad .ic{background:rgba(255,93,108,.15);color:var(--bad)}
+  .chk .t{flex:1}
+  .chk .d{font-family:var(--mono);font-size:12px;color:var(--muted)}
+  .verdict{margin-top:10px;padding:12px;border-radius:10px;text-align:center;font-weight:800;letter-spacing:.04em;font-size:15px;border:1px dashed var(--line);color:var(--dim)}
+  .verdict.ok{color:var(--ok);border:1px solid rgba(61,220,151,.45);background:rgba(61,220,151,.06)}
+  .verdict.bad{color:var(--bad);border:1px solid rgba(255,93,108,.45);background:rgba(255,93,108,.06)}
+  .err{display:none;background:rgba(255,93,108,.08);border:1px solid rgba(255,93,108,.4);color:#ffc2c8;border-radius:10px;padding:10px 12px;font-family:var(--mono);font-size:12px;white-space:pre-wrap;margin-bottom:14px}
+  footer{color:var(--dim);font-size:12px;text-align:center;margin-top:18px}
+  .tip{position:fixed;pointer-events:none;background:#06080c;border:1px solid var(--line);border-radius:8px;padding:7px 9px;font-family:var(--mono);font-size:12px;display:none;z-index:9;white-space:pre}
+  @media (max-width:1000px){.kpis{grid-template-columns:repeat(3,1fr)}.cols{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="logo">turbo<b>code</b></div>
+    <div class="file" id="file">waiting for run…</div>
+    <div class="badge" id="backend">–</div>
+    <div class="phases" id="phases"></div>
+  </header>
+  <div class="err" id="err"></div>
+
+  <div class="kpis">
+    <div class="kpi"><div class="k">Frames</div><div class="v" id="kFrames">0</div><div class="s" id="kFramesS">of –</div><div class="bar"><i id="kBar"></i></div></div>
+    <div class="kpi"><div class="k">Aggregate encode</div><div class="v" id="kFps">0</div><div class="s">frames / s</div><canvas id="spark" data-h="34"></canvas></div>
+    <div class="kpi"><div class="k">Speed</div><div class="v" id="kRt">0×</div><div class="s" id="kRtS">real time</div></div>
+    <div class="kpi"><div class="k">Elapsed</div><div class="v" id="kEl">0.0s</div><div class="s" id="kEta">ETA –</div></div>
+    <div class="kpi"><div class="k">Slots</div><div class="v" id="kSlots">–</div><div class="s" id="kSlotsS">–</div></div>
+    <div class="kpi"><div class="k">Speculative backups</div><div class="v" id="kBk">0</div><div class="s" id="kBkS">won 0 · killed 0</div></div>
+  </div>
+
+  <div class="panel">
+    <div class="ptitle"><h2>The movie, chunk by chunk</h2><span class="note">width ∝ frames · ticks = keyframe-aligned joins</span>
+      <div class="legend" id="legend"></div></div>
+    <canvas class="full" id="strip" data-h="64"></canvas>
+  </div>
+
+  <div class="panel">
+    <div class="ptitle"><h2>Slot timeline</h2><span class="note">one lane per concurrent FFmpeg · hatched = speculative backup · grey = killed loser</span></div>
+    <canvas class="full" id="gantt" data-h="260"></canvas>
+  </div>
+
+  <div class="cols">
+    <div class="panel">
+      <div class="ptitle"><h2>Verification</h2><span class="note" id="vNote">runs after the stitch</span></div>
+      <div class="checks" id="checks"></div>
+      <div class="verdict" id="verdict">PENDING</div>
+    </div>
+    <div class="panel">
+      <div class="ptitle"><h2>Join alignment</h2><span class="note">PSNR vs source with the output shifted −1 / 0 / +1 frame at every join · correct joins peak at 0</span></div>
+      <canvas class="full" id="psnr" data-h="250"></canvas>
+    </div>
+  </div>
+  <footer>turbocode · chunked, parallel, heterogeneous-GPU transcoder · Team 3</footer>
+</div>
+<div class="tip" id="tip"></div>
+<script>
+const $ = id => document.getElementById(id);
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const COL = b => css('--' + b) || '#888';
+const PHASES = ['probe','video','audio','stitch','verify','done'];
+const S = {run:null, att:{}, live:{}, spark:[], phase:{}, verify:null, report:null, lastT:0, lastWall:performance.now(), done:false, tVideo:null, tVideoEnd:null, error:null};
+$('phases').innerHTML = PHASES.map(p => `<span class="ph" id="ph_${p}">${p}</span>`).join('');
+
+function now(){ return S.done ? S.lastT : S.lastT + (performance.now() - S.lastWall)/1000; }
+function backendOf(label){ return (label.split('/').pop().split('#')[0]).replace(/\d+$/,''); }
+function fmt(n){ return n.toLocaleString('en-US'); }
+
+function onEvent(ev){
+  if (ev.t !== undefined){ S.lastT = ev.t; S.lastWall = performance.now(); }
+  switch(ev.type){
+    case 'run':
+      S.run = ev;
+      $('file').innerHTML = `<span>${ev.input}</span> → <span>${ev.output}</span> · ${ev.src_size.join('×')} → ${ev.size.join('×')} · ${ev.duration.toFixed(1)} s @ ${ev.fps.toFixed(3)} fps`;
+      $('backend').textContent = ev.backend + (ev.breaks.length ? '  ·  BREAK: ' + ev.breaks.join(',') : '');
+      $('kFramesS').textContent = 'of ' + fmt(ev.frames_total);
+      $('kSlots').textContent = ev.slots.length;
+      const counts = {}; ev.slots.forEach(s => { const b = backendOf(s); counts[b] = (counts[b]||0)+1; });
+      $('kSlotsS').textContent = Object.entries(counts).map(([b,n]) => `${b}×${n}`).join(' + ') + ` · ${ev.chunks.length} chunks`;
+      $('legend').innerHTML = Object.keys(counts).map(b => `<span><i style="background:${COL(b)}"></i>${b}</span>`).join('');
+      break;
+    case 'phase':
+      const el = $('ph_' + ev.name); if (!el) break;
+      if (ev.state === 'start'){ el.className = 'ph run'; if (ev.name === 'video') S.tVideo = ev.t; }
+      else { el.className = 'ph done'; if (ev.name === 'video') S.tVideoEnd = ev.t; }
+      if (ev.name === 'done'){ S.done = true; PHASES.forEach(p => { const e=$('ph_'+p); if (e.className!=='ph done' && p!=='verify') e.className='ph done'; }); }
+      break;
+    case 'attempt': S.att[ev.id] = ev; if (S.tVideo === null) S.tVideo = ev.t; break;
+    case 'tick':
+      S.live = ev.attempts || {};
+      $('kFrames').textContent = fmt(ev.frames_done);
+      $('kBar').style.width = (100*ev.frames_done/Math.max(1,ev.frames_total)) + '%';
+      $('kFps').textContent = fmt(Math.round(ev.fps));
+      S.spark.push(ev.inst_fps); if (S.spark.length > 240) S.spark.shift();
+      if (S.run){
+        const el = ev.t - (S.tVideo || 0);
+        const media = ev.frames_done / S.run.fps;
+        $('kRt').textContent = (media / Math.max(el, .001)).toFixed(1) + '×';
+        const rem = (ev.frames_total - ev.frames_done) / Math.max(ev.fps, 1);
+        $('kEta').textContent = ev.frames_done >= ev.frames_total ? 'video done' : 'video ETA ' + rem.toFixed(1) + ' s';
+      }
+      break;
+    case 'verify': S.verify = ev; renderVerify(); break;
+    case 'report':
+      S.report = ev;
+      $('kRt').textContent = ev.realtime_factor + '×';
+      $('kRtS').textContent = `real time end-to-end · ${ev.total_s.toFixed(1)} s total`;
+      $('kFps').textContent = fmt(Math.round(ev.video_fps));
+      $('kEta').textContent = `probe ${ev.probe_s.toFixed(1)} · video ${ev.video_s.toFixed(1)} · stitch ${ev.stitch_s.toFixed(1)} s`;
+      break;
+    case 'error': $('err').style.display='block'; $('err').textContent = ev.message; S.done = true; break;
+  }
+}
+
+function fit(c){
+  const dpr = window.devicePixelRatio || 1, w = c.clientWidth, h = Number(c.dataset.h);
+  if (c.width !== Math.round(w*dpr) || c.height !== Math.round(h*dpr)){ c.width = Math.round(w*dpr); c.height = Math.round(h*dpr); c.style.height = h+'px'; }
+  const g = c.getContext('2d'); g.setTransform(dpr,0,0,dpr,0,0); return [g, w, h];
+}
+let hatch = null;
+function hatchPattern(g){
+  if (hatch) return hatch;
+  const p = document.createElement('canvas'); p.width = p.height = 8; const x = p.getContext('2d');
+  x.strokeStyle = 'rgba(255,255,255,.35)'; x.lineWidth = 2; x.beginPath(); x.moveTo(0,8); x.lineTo(8,0); x.stroke();
+  return hatch = g.createPattern(p,'repeat');
+}
+
+function chunkProgress(){
+  const prog = {};
+  for (const a of Object.values(S.att)){
+    const f = a.status === 'done' ? a.frames_expected : (a.status === 'running' ? (S.live[a.id] ?? a.frames) : 0);
+    const cur = prog[a.chunk];
+    if (a.status === 'done' || !cur || (cur.status !== 'done' && f > cur.f)) prog[a.chunk] = {f, backend:a.backend, status:a.status};
+  }
+  return prog;
+}
+
+function drawStrip(){
+  const [g,w,h] = fit($('strip')); g.clearRect(0,0,w,h);
+  if (!S.run) return;
+  const total = S.run.frames_total, prog = chunkProgress(), y = 8, bh = h - 26;
+  g.fillStyle = '#161c26'; g.fillRect(0,y,w,bh);
+  let acc = 0;
+  for (const c of S.run.chunks){
+    const x0 = acc/total*w, cw = c.frames/total*w; acc += c.frames;
+    const p = prog[c.index];
+    if (p){
+      const frac = Math.min(1, p.f / c.frames);
+      g.fillStyle = COL(p.backend); g.globalAlpha = p.status === 'done' ? 0.95 : 0.6;
+      g.fillRect(x0, y, cw*frac, bh); g.globalAlpha = 1;
+    }
+    if (c.index > 0){
+      let col = 'rgba(255,255,255,.55)';
+      if (S.verify && S.verify.misaligned_boundaries){
+        const bad = S.verify.misaligned_boundaries.some(m => Math.abs((m.t) - (c.start - S.run.chunks[0].start)) < 0.02);
+        col = bad ? css('--bad') : css('--ok');
+      }
+      g.fillStyle = col; g.fillRect(x0-0.5, y-4, 1.5, bh+8);
+    }
+  }
+  g.fillStyle = css('--dim'); g.font = '11px ' + css('--mono'); g.textBaseline = 'top';
+  g.fillText('0 s', 0, y+bh+4);
+  const end = S.run.duration.toFixed(0) + ' s'; g.fillText(end, w - g.measureText(end).width, y+bh+4);
+}
+
+function drawGantt(){
+  const c = $('gantt'); if (!S.run) { fit(c); return; }
+  const n = S.run.slots.length, lane = Math.max(22, Math.min(34, 300/n)), top = 6, left = 92, axis = 22;
+  c.dataset.h = String(Math.round(top + n*lane + axis));
+  const [g,w,h] = fit(c); g.clearRect(0,0,w,h);
+  // attempt times are relative to the start of the video phase (scheduler clock)
+  const t0 = 0, tNow = (S.tVideoEnd ?? now()) - (S.tVideo ?? 0);
+  const atts = Object.values(S.att);
+  let tMax = Math.max(tNow, ...atts.map(a => a.t_end ?? tNow), 1);
+  const X = t => left + (t - t0) / (tMax - t0) * (w - left - 8);
+  g.font = '12px ' + css('--mono'); g.textBaseline = 'middle';
+  S.run.slots.forEach((s,i) => {
+    const y = top + i*lane;
+    g.fillStyle = i % 2 ? '#0f141c' : '#121823'; g.fillRect(left, y, w-left, lane);
+    g.fillStyle = COL(backendOf(s)); g.fillRect(0, y+lane/2-4, 8, 8);
+    g.fillStyle = css('--muted'); g.fillText(s, 14, y+lane/2);
+  });
+  const step = niceStep((tMax - t0)/8);
+  g.fillStyle = css('--dim'); g.font = '11px ' + css('--mono');
+  for (let t = 0; t <= tMax - t0 + 1e-9; t += step){
+    const x = X(t0 + t); g.fillRect(x, top, 1, n*lane); g.globalAlpha = 1;
+    g.fillText(t.toFixed(step < 1 ? 1 : 0) + 's', x - 8, top + n*lane + 12);
+  }
+  const slotIdx = Object.fromEntries(S.run.slots.map((s,i) => [s,i]));
+  for (const a of atts){
+    const i = slotIdx[a.slot]; if (i === undefined) continue;
+    const y = top + i*lane + 3, bh = lane - 6, x0 = X(a.t_start), x1 = X(a.t_end ?? tNow);
+    const bw = Math.max(2, x1 - x0);
+    g.globalAlpha = a.status === 'killed' ? 0.28 : (a.status === 'running' ? 0.75 : 0.95);
+    g.fillStyle = a.status === 'failed' ? css('--bad') : COL(a.backend);
+    roundRect(g, x0, y, bw, bh, 4); g.fill();
+    if (a.backup){ g.fillStyle = hatchPattern(g); roundRect(g, x0, y, bw, bh, 4); g.fill(); }
+    g.globalAlpha = 1;
+    if (a.status === 'running'){
+      const f = (S.live[a.id] ?? a.frames) / a.frames_expected;
+      g.fillStyle = 'rgba(255,255,255,.85)'; g.fillRect(x0, y+bh-2, bw*Math.min(1,f), 2);
+    }
+    if (a.status === 'killed'){ g.strokeStyle = 'rgba(255,255,255,.5)'; g.beginPath(); g.moveTo(x0, y+bh/2); g.lineTo(x0+bw, y+bh/2); g.stroke(); }
+    if (bw > 30){ g.fillStyle = '#0a0d13'; g.font = '600 11px ' + css('--mono'); g.fillText('c' + a.chunk, x0 + 5, y + bh/2 + 1); }
+  }
+  c._hit = {atts, X, slotIdx, top, lane, tNow};
+}
+function niceStep(x){ const p = Math.pow(10, Math.floor(Math.log10(Math.max(x,1e-3)))); for (const m of [1,2,5,10]) if (m*p >= x) return m*p; return 10*p; }
+function roundRect(g,x,y,w,h,r){ r=Math.min(r,w/2,h/2); g.beginPath(); g.moveTo(x+r,y); g.arcTo(x+w,y,x+w,y+h,r); g.arcTo(x+w,y+h,x,y+h,r); g.arcTo(x,y+h,x,y,r); g.arcTo(x,y,x+w,y,r); g.closePath(); }
+
+function drawSpark(){
+  const [g,w,h] = fit($('spark')); g.clearRect(0,0,w,h);
+  const d = S.spark; if (d.length < 2) return;
+  const mx = Math.max(...d, 1);
+  g.beginPath(); d.forEach((v,i) => { const x = i/(d.length-1)*w, y = h - 3 - v/mx*(h-6); i ? g.lineTo(x,y) : g.moveTo(x,y); });
+  g.strokeStyle = css('--accent'); g.lineWidth = 1.5; g.stroke();
+  g.lineTo(w,h); g.lineTo(0,h); g.closePath(); g.fillStyle = 'rgba(122,162,255,.12)'; g.fill();
+}
+
+function renderVerify(){
+  const v = S.verify; if (!v) return;
+  const rows = [
+    ['Frame count', v.frames_match, `${fmt(v.output_frames)} / ${fmt(v.source_frames)}`],
+    ['Duration (±2 frames)', v.duration_ok, `${v.duration_diff_s >= 0 ? '+' : ''}${v.duration_diff_s.toFixed(3)} s`],
+    ['Lip sync (start offset + end drift)', v.av_ok, v.av_drift_s === null ? 'no audio' : `drift ${(v.av_drift_s*1000).toFixed(0)} ms`],
+    ['Join alignment (−1/0/+1 PSNR)', v.psnr_ok, `${Object.keys(v.boundary_psnr_db||{}).length} joins · min ${v.boundary_psnr_min_db?.toFixed(1)} dB`],
+  ];
+  $('checks').innerHTML = rows.map(([t,ok,d]) => `<div class="chk ${ok ? 'ok' : 'bad'}"><div class="ic">${ok ? '✓' : '✗'}</div><div class="t">${t}</div><div class="d">${d}</div></div>`).join('');
+  const vd = $('verdict'); vd.className = 'verdict ' + (v.ok ? 'ok' : 'bad');
+  vd.textContent = v.ok ? 'PASS · frame-exact, in sync, every join aligned' : 'FAIL · see the red checks';
+  $('vNote').textContent = `${v.output_size.join('×')} ${v.output_codec}`;
+}
+
+function drawPsnr(){
+  const [g,w,h] = fit($('psnr')); g.clearRect(0,0,w,h);
+  const v = S.verify;
+  g.font = '12px ' + css('--mono'); g.textBaseline = 'middle';
+  if (!v || !v.boundary_psnr_by_offset){ g.fillStyle = css('--dim'); g.fillText('waiting for verification…', 12, h/2); return; }
+  const joins = Object.entries(v.boundary_psnr_by_offset);
+  const vals = joins.flatMap(([,r]) => Object.values(r).filter(x => x !== null));
+  if (!vals.length) return;
+  const lo = Math.floor(Math.min(...vals) - 2), hi = Math.ceil(Math.max(...vals) + 1);
+  const L = 44, R = 10, T = 10, B = 26, pw = w - L - R, ph = h - T - B;
+  const Y = d => T + (hi - d)/(hi - lo)*ph;
+  g.fillStyle = css('--dim'); g.font = '11px ' + css('--mono');
+  for (let d = Math.ceil(lo/5)*5; d <= hi; d += 5){ const y = Y(d); g.fillStyle = '#1a212c'; g.fillRect(L, y, pw, 1); g.fillStyle = css('--dim'); g.fillText(d + ' dB', 4, y); }
+  const bad = new Set((v.misaligned_boundaries||[]).map(m => m.t.toFixed(3)));
+  const cw = pw / joins.length;
+  joins.forEach(([t, r], i) => {
+    const cx = L + cw*(i+0.5), dx = Math.min(10, cw/4);
+    const pts = [-1,0,1].map(k => [cx + k*dx, r[k]]);
+    g.strokeStyle = 'rgba(255,255,255,.18)'; g.lineWidth = 1; g.beginPath();
+    pts.forEach(([x,y],j) => { if (y===null) return; j ? g.lineTo(x, Y(y)) : g.moveTo(x, Y(y)); }); g.stroke();
+    pts.forEach(([x,y],j) => {
+      if (y === null) return;
+      const centre = j === 1, isBad = bad.has(Number(t).toFixed(3));
+      g.fillStyle = centre ? (isBad ? css('--bad') : css('--ok')) : '#56607a';
+      g.beginPath(); g.arc(x, Y(y), centre ? 4.2 : 3, 0, Math.PI*2); g.fill();
+    });
+    if (joins.length <= 40 || i % Math.ceil(joins.length/40) === 0){
+      g.fillStyle = css('--dim'); g.save(); g.translate(cx, h - 6); g.fillText(i+1, -g.measureText(String(i+1)).width/2, 0); g.restore();
+    }
+  });
+}
+
+function frame(){
+  drawStrip(); drawGantt(); drawSpark(); drawPsnr();
+  if (S.run && !S.done){ $('kEl').textContent = (now() - (S.tVideo ?? 0)).toFixed(1) + 's'; }
+  else if (S.report){ $('kEl').textContent = S.report.total_s.toFixed(1) + 's'; }
+  const atts = Object.values(S.att);
+  $('kBk').textContent = atts.filter(a => a.backup).length;
+  $('kBkS').textContent = `won ${atts.filter(a => a.backup && a.status==='done').length} · killed ${atts.filter(a => a.status==='killed').length}`;
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+$('gantt').addEventListener('mousemove', e => {
+  const c = $('gantt'), hit = c._hit, tip = $('tip'); if (!hit){ tip.style.display='none'; return; }
+  const r = c.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top;
+  const a = hit.atts.find(a => { const i = hit.slotIdx[a.slot]; const y = hit.top + i*hit.lane; return my >= y && my <= y+hit.lane && mx >= hit.X(a.t_start) && mx <= hit.X(a.t_end ?? hit.tNow); });
+  if (!a){ tip.style.display='none'; return; }
+  const dur = (a.t_end ?? hit.tNow) - a.t_start, f = a.status === 'running' ? (S.live[a.id] ?? a.frames) : a.frames;
+  tip.textContent = `chunk ${a.chunk}  attempt ${a.n}${a.backup ? ' (backup)' : ''}\n${a.slot}  ${a.status}\n${f}/${a.frames_expected} frames  ${dur.toFixed(2)} s  ${(f/Math.max(dur,.001)).toFixed(0)} fps`;
+  tip.style.display = 'block'; tip.style.left = (e.clientX + 14) + 'px'; tip.style.top = (e.clientY + 12) + 'px';
+});
+$('gantt').addEventListener('mouseleave', () => $('tip').style.display = 'none');
+
+const es = new EventSource('/events');
+es.onmessage = m => onEvent(JSON.parse(m.data));
+</script>
+</body>
+</html>
